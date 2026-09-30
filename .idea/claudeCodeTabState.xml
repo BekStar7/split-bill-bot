@@ -6,10 +6,11 @@
         <entry key="0">
           <value>
             <TabSessionState>
-              <option name="provider" value="codex" />
-              <option name="sessionId" value="01a0a154-fcd1-7333-924f-45656fa77f1f" />
+              <option name="projectPath" value="$PROJECT_DIR$" />
+              <option name="provider" value="claude" />
+              <option name="sessionId" value="3bf8e505-25c6-4473-9df7-ad5a16b5b048" />
               <option name="cwd" value="$PROJECT_DIR$" />
-              <option name="model" value="gpt-5.6-sol" />
+              <option name="model" value="claude-sonnet-5" />
               <option name="permissionMode" value="default" />
             </TabSessionState>
           </value>
@@ -17,6 +18,7 @@
         <entry key="1">
           <value>
             <TabSessionState>
+              <option name="projectPath" value="$PROJECT_DIR$" />
               <option name="provider" value="claude" />
               <option name="sessionId" value="26e0d66a-ee8f-46fd-a1ae-02a62955c039" />
               <option name="cwd" value="$PROJECT_DIR$" />

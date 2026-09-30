@@ -8,7 +8,7 @@ Telegram-бот для групповых чатов: кидаешь фото ч
 
 ## Стек
 
-Node 22 · TypeScript · [grammY](https://grammy.dev) · Claude Vision (structured output) ·
+Node 24 · TypeScript · [grammY](https://grammy.dev) · Claude Vision (structured output) ·
 SQLite (better-sqlite3 + drizzle) · Docker
 
 ## Быстрый старт

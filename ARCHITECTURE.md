@@ -137,7 +137,7 @@ Telegram ──long polling / webhook──▶ grammY bot
               repo/ (SQLite)     ocr/ (Claude Vision)
 ```
 
-- **Runtime:** Node 22, TypeScript, ESM.
+- **Runtime:** Node 24, TypeScript, ESM.
 - **Bot:** [grammY](https://grammy.dev) — типизированный, middleware-based, есть плагины
   `conversations`, `menu`, `runner`.
 - **OCR:** `@anthropic-ai/sdk`, модель с vision, structured output через tool-use — получаем
