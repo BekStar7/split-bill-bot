@@ -48,6 +48,8 @@ export interface Bill {
   /** Participants who have been marked as having paid (self or confirmed by the creator) */
   paid?: UserId[];
   createdBy: UserId;
+  /** Name of whoever called the bot on this receipt — they run the bill. Missing on bills made before it was added. */
+  createdByName?: string;
   createdAt: number;
   status: BillStatus;
   mode: SplitMode;

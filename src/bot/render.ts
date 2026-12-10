@@ -9,6 +9,11 @@ const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;
 /** Pings the user in the message, even without a @username — works as long as they've sent a message in this chat. */
 export const mention = (userId: string, name: string) => `<a href="tg://user?id=${userId}">${esc(name)}</a>`;
 
+/** Who runs the bill: whoever called the bot on the receipt, not whoever posted the photo. */
+export function ownerName(bill: Bill): string | undefined {
+  return bill.createdByName ?? bill.participants.find((p) => p.userId === bill.createdBy)?.displayName;
+}
+
 export function renderBill(bill: Bill): string {
   const cur = bill.currency;
   const names = new Map(bill.participants.map((p) => [p.userId, p.displayName]));
@@ -45,6 +50,7 @@ export function renderBill(bill: Bill): string {
     '',
     [fee, disc].filter(Boolean).join(' · '),
     `Режим: <b>${mode}</b>`,
+    ownerLine(bill),
     `Участники (${bill.participants.length}): ${bill.participants.map((p) => `${personEmoji(p.userId)} ${esc(p.displayName)}`).join(', ')}`,
     bill.mode === 'itemized' && bill.status === 'assigning'
       ? '\n👇 Жми справа от позиции, чтобы забрать её себе (можно нескольким — разделится между вами)\n🔁 Если позиций несколько (×2, ×3), каждый клик берёт ещё одну штуку; клик сверх свободного снимает тебя\n🌐 — никто не забрал, разделится на всех поровну'
@@ -169,4 +175,9 @@ function renderCheck(bill: Bill, result: SplitResult): string {
     check = `✔ Сходится с чеком: ${formatMoney(bill.total, cur)}`;
   }
   return check;
+}
+
+function ownerLine(bill: Bill): string | null {
+  const name = ownerName(bill);
+  return name ? `👑 Решает: <b>${esc(name)}</b> — кто вызвал бота, тот выбирает режим и жмёт «Посчитать»` : null;
 }

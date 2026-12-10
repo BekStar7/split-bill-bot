@@ -5,7 +5,7 @@ import type { Bill } from '../../core/types.js';
 import { BillNotFound } from '../../services/bill-service.js';
 import { participantFrom, type BotContext } from '../context.js';
 import { CB_RE, billKeyboard, resultKeyboard } from '../keyboards.js';
-import { renderBill, renderClosed, renderResult } from '../render.js';
+import { ownerName, renderBill, renderClosed, renderResult } from '../render.js';
 
 /**
  * Telegram shows a spinner on the tapped button until we answer the callback query.
@@ -32,9 +32,10 @@ export function registerCallbacks(bot: Composer<BotContext>): void {
 
     if (bill.status === 'done' && action !== 'p') return answer(ctx, 'Счёт уже посчитан');
 
+    const owner = ownerName(bill) ?? 'тот, кто вызвал бота';
     const managerOnly = () => {
       if (bills.canManage(bill, me.userId)) return true;
-      void answer(ctx, 'Это может сделать только тот, кто загрузил чек');
+      void answer(ctx, `Это может сделать только ${owner} — кто вызвал бота, тот и решает`);
       return false;
     };
 
@@ -83,11 +84,13 @@ export function registerCallbacks(bot: Composer<BotContext>): void {
         const alreadyPaid = (bill.paid ?? []).includes(targetUserId);
 
         // Marking yourself paid is self-service; un-marking (cancelling a payment) is only
-        // for whoever loaded the chek, so nobody can dodge their debt by un-checking it.
+        // for whoever called the bot, so nobody can dodge their debt by un-checking it.
         if (alreadyPaid ? !isManager : targetUserId !== me.userId && !isManager) {
           return answer(
             ctx,
-            alreadyPaid ? 'Отменить оплату может только тот, кто загрузил чек' : 'Отметить может только сам человек или тот, кто загрузил чек',
+            alreadyPaid
+              ? `Отменить оплату может только ${owner} — кто вызвал бота`
+              : `Отметить может только сам человек или ${owner} — кто вызвал бота`,
           );
         }
         const updated = bills.togglePaid(billId!, targetUserId);

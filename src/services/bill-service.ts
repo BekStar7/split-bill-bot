@@ -19,6 +19,7 @@ export class BillService {
       id: nanoid(8),
       chatId: ctx.chatId,
       createdBy: ctx.creator.userId,
+      createdByName: ctx.creator.displayName,
       createdAt: Date.now(),
       status: 'draft',
       mode: 'equal',
