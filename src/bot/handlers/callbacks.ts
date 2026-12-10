@@ -67,12 +67,24 @@ export function registerCallbacks(bot: Composer<BotContext>): void {
         const { bill: done, result } = bills.calculate(billId!);
         cancelPendingEdit(done.id);
         try {
-          await safeEdit(ctx, renderClosed(done), billKeyboard(done));
+          // The totals replace the bill: a new message (so the debtors it mentions get pinged —
+          // an edit wouldn't notify them), replying to the same message the bill did, and the
+          // bill itself is deleted. One message per receipt, nothing to hunt for further down.
+          const billMsg = ctx.callbackQuery.message;
+          const replyTo = billMsg?.reply_to_message?.message_id;
           const sent = await ctx.reply(renderResult(done, result), {
             parse_mode: 'HTML',
             reply_markup: resultKeyboard(done, result, ctx.me.username),
+            ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
           });
           bills.attachResultMessage(done.id, sent.message_id);
+          try {
+            await ctx.deleteMessage();
+          } catch (e) {
+            // Too old to delete (48h) or no rights — at least make it point at the totals.
+            ctx.deps.log.warn({ err: e }, 'failed to delete bill message after calculation');
+            await safeEdit(ctx, renderClosed(done), billKeyboard(done)).catch(() => undefined);
+          }
         } finally {
           await answer(ctx);
         }

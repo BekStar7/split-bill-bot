@@ -67,7 +67,7 @@ export function renderClosed(bill: Bill): string {
   return [
     `🧾 <b>Счёт</b> · ${bill.items.length} позиций · итого <b>${formatMoney(bill.total, bill.currency)}</b>`,
     '',
-    '✅ Посчитан — итоги в сообщении ниже 👇',
+    '✅ Посчитан — итоги в ответе на чек',
   ].join('\n');
 }
 
@@ -89,7 +89,8 @@ export function renderResult(bill: Bill, result: SplitResult): string {
     sections.push('✅ <b>Оплатили:</b>', ...paidRows);
   }
 
-  return [`💰 <b>Итого к оплате</b>`, '', ...sections, '', renderCheck(bill, result)].join('\n');
+  const head = `💰 <b>Итого к оплате</b> · чек на ${formatMoney(bill.total, cur)}`;
+  return [head, '', ...sections, '', renderCheck(bill, result)].join('\n');
 }
 
 /**
