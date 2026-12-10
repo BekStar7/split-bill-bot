@@ -4,7 +4,7 @@ import { z } from 'zod';
 const schema = z.object({
   BOT_TOKEN: z.string().min(10, 'BOT_TOKEN is required'),
   ANTHROPIC_API_KEY: z.string().min(10, 'ANTHROPIC_API_KEY is required'),
-  ANTHROPIC_MODEL: z.string().default('claude-sonnet-4-5'),
+  ANTHROPIC_MODEL: z.string().default('claude-sonnet-5-5'),
   DATABASE_PATH: z.string().default('./data/splitcheck.db'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   CURRENCY: z.string().default('₸'),

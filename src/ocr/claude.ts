@@ -11,7 +11,7 @@ Rules:
 - Each receipt line is either a fee or a discount, never both. Sanity check: sum(items) + service − discount must equal total; if it doesn't, re-read the fee/discount lines.
 - total is the final amount the customer pays ("Итого", "К оплате", "Total").
 - If unsure about a value, still fill your best guess and describe the doubt in notes.
-Always respond by calling the extract_bill tool.`;
+Respond with the parsed receipt as JSON matching the given schema.`;
 
 export interface OcrClient {
   parseReceipt(image: Buffer, mimeType: 'image/jpeg' | 'image/png' | 'image/webp'): Promise<ParsedBill>;
@@ -24,16 +24,16 @@ export function createClaudeOcr(opts: { apiKey: string; model: string }): OcrCli
     async parseReceipt(image, mimeType) {
       const res = await client.messages.create({
         model: opts.model,
-        max_tokens: 4096,
+        max_tokens: 16000,
         system: SYSTEM_PROMPT,
-        tools: [
-          {
-            name: 'extract_bill',
-            description: 'Return the parsed receipt',
-            input_schema: parsedBillJsonSchema as unknown as Anthropic.Tool['input_schema'],
+        // Structured outputs instead of a forced tool call: Sonnet 5.5 / Opus 5.5 reject
+        // tool_choice {type: 'tool'} with a 400, while output_config.format works on every current model.
+        output_config: {
+          format: {
+            type: 'json_schema',
+            schema: parsedBillJsonSchema as unknown as Record<string, unknown>,
           },
-        ],
-        tool_choice: { type: 'tool', name: 'extract_bill' },
+        },
         messages: [
           {
             role: 'user',
@@ -48,11 +48,11 @@ export function createClaudeOcr(opts: { apiKey: string; model: string }): OcrCli
         ],
       });
 
-      const toolUse = res.content.find((c) => c.type === 'tool_use');
-      if (!toolUse || toolUse.type !== 'tool_use') {
-        throw new Error('Model did not return structured output');
-      }
-      return parsedBillSchema.parse(toolUse.input);
+      if (res.stop_reason === 'refusal') throw new Error('Model refused to parse the receipt');
+      if (res.stop_reason === 'max_tokens') throw new Error('Receipt output was cut off at max_tokens');
+      const text = res.content.find((c) => c.type === 'text');
+      if (!text || text.type !== 'text') throw new Error('Model did not return structured output');
+      return parsedBillSchema.parse(JSON.parse(text.text));
     },
   };
 }
