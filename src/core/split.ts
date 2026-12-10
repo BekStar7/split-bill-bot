@@ -10,7 +10,7 @@ import type { Bill, Money, Settlement, SettlementLine, SplitResult, UserId } fro
  *    - itemized: shared items → everyone; claimed items → claimers;
  *                multi-unit items → each claimer pays for the units they took;
  *                unclaimed items/units → everyone (and reported).
- * 2. Service fee, tip and discount are distributed proportionally to base share.
+ * 2. Service fee, tip, tax and discount are distributed proportionally to base share.
  * 3. Every distribution uses largest-remainder rounding so the sum is exact.
  */
 export function splitBill(bill: Bill): SplitResult {
@@ -107,8 +107,9 @@ export function splitBill(bill: Bill): SplitResult {
   const serviceFee =
     bill.serviceFeeAbs ?? (bill.serviceFeePct ? percentOf(subtotal, bill.serviceFeePct) : 0);
   const tip = bill.tipPct ? percentOf(subtotal, bill.tipPct) : 0;
+  const tax = bill.taxAbs ?? 0;
   const discount = bill.discountAbs ?? 0;
-  const adjustmentTotal = serviceFee + tip - discount;
+  const adjustmentTotal = serviceFee + tip + tax - discount;
 
   const baseShares = ids.map((id) => base.get(id) ?? 0);
   const adjustments = allocate(adjustmentTotal, baseShares);
@@ -139,6 +140,7 @@ export function splitBill(bill: Bill): SplitResult {
     subtotal,
     serviceFee,
     tip,
+    tax,
     discount,
     total: sum(settlements.map((s) => s.amount)),
     gap,

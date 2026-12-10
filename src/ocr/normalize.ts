@@ -22,18 +22,31 @@ export function normalizeParsed(parsed: ParsedBill): ParsedBill {
   const discountOptions: Array<number | null> = [parsed.discountAbs];
   if (parsed.discountAbs != null) discountOptions.push(null);
 
-  let best: { fee: (typeof feeOptions)[number]; discount: number | null; gap: number } = {
+  // A tax that prices already include, misreported as added on top, shows up as an overshoot.
+  const taxOptions: Array<number | null> = [parsed.taxAbs];
+  if (parsed.taxAbs != null) taxOptions.push(null);
+
+  let best: { fee: (typeof feeOptions)[number]; discount: number | null; tax: number | null; gap: number } = {
     fee: feeOptions[0]!,
     discount: parsed.discountAbs,
+    tax: parsed.taxAbs,
     gap: Infinity,
   };
-  for (const fee of feeOptions) {
-    const feeAmount = fee.abs ?? (fee.pct != null ? Math.round((itemsSum * fee.pct) / 100) : 0);
-    for (const discount of discountOptions) {
-      const gap = Math.abs(itemsSum + feeAmount - (discount ?? 0) - parsed.total);
-      if (gap < best.gap) best = { fee, discount, gap };
+  for (const tax of taxOptions) {
+    for (const fee of feeOptions) {
+      const feeAmount = fee.abs ?? (fee.pct != null ? Math.round((itemsSum * fee.pct) / 100) : 0);
+      for (const discount of discountOptions) {
+        const gap = Math.abs(itemsSum + (tax ?? 0) + feeAmount - (discount ?? 0) - parsed.total);
+        if (gap < best.gap) best = { fee, discount, tax, gap };
+      }
     }
   }
 
-  return { ...parsed, serviceFeeAbs: best.fee.abs, serviceFeePct: best.fee.pct, discountAbs: best.discount };
+  return {
+    ...parsed,
+    serviceFeeAbs: best.fee.abs,
+    serviceFeePct: best.fee.pct,
+    discountAbs: best.discount,
+    taxAbs: best.tax,
+  };
 }

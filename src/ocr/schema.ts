@@ -14,6 +14,8 @@ export const parsedBillSchema = z.object({
   /** Service fee absolute amount if printed as a sum */
   serviceFeeAbs: z.number().int().nonnegative().nullable().default(null),
   discountAbs: z.number().int().nonnegative().nullable().default(null),
+  /** Tax added on top of the items (INC, IVA, VAT, НДС) — only when the receipt adds it, not when prices include it */
+  taxAbs: z.number().int().nonnegative().nullable().default(null),
   total: z.number().int().nonnegative(),
   currency: z.string().default('KZT'),
   /** Free-text notes from the model about anything ambiguous */
@@ -27,7 +29,7 @@ export type ParsedBill = z.infer<typeof parsedBillSchema>;
 export const parsedBillJsonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['items', 'total'],
+  required: ['items', 'total', 'currency'],
   properties: {
     items: {
       type: 'array',
@@ -46,8 +48,15 @@ export const parsedBillJsonSchema = {
     serviceFeePct: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Service charge percent if printed as %' },
     serviceFeeAbs: { anyOf: [{ type: 'integer' }, { type: 'null' }], description: 'Service charge amount if printed as a sum' },
     discountAbs: { anyOf: [{ type: 'integer' }, { type: 'null' }], description: 'Total discount amount, positive number' },
+    taxAbs: {
+      anyOf: [{ type: 'integer' }, { type: 'null' }],
+      description: 'Tax ADDED on top of the items (INC, IVA, VAT, НДС, sales tax). null if prices already include it',
+    },
     total: { type: 'integer', description: 'Grand total to pay as printed' },
-    currency: { type: 'string', description: 'ISO code, e.g. KZT' },
+    currency: {
+      type: 'string',
+      description: 'ISO 4217 code of the receipt currency (KZT, RUB, USD, EUR, COP, ...), inferred from symbols, language and address',
+    },
     notes: { anyOf: [{ type: 'string' }, { type: 'null' }], description: 'Anything unclear or unreadable' },
   },
 } as const;

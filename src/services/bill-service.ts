@@ -3,6 +3,7 @@ import { tapClaim } from '../core/claims.js';
 import { splitBill } from '../core/split.js';
 import type { Bill, Participant, SplitMode, SplitResult, UserId } from '../core/types.js';
 import type { BillRepo } from '../db/repo.js';
+import { currencySymbol } from '../core/currency.js';
 import { normalizeParsed } from '../ocr/normalize.js';
 import type { ParsedBill } from '../ocr/schema.js';
 
@@ -13,7 +14,8 @@ import type { ParsedBill } from '../ocr/schema.js';
 export class BillService {
   constructor(private readonly repo: BillRepo) {}
 
-  createFromParsed(raw: ParsedBill, ctx: { chatId: number; creator: Participant; currency: string }): Bill {
+  /** `defaultCurrency` is used only when OCR couldn't tell which currency the receipt is in. */
+  createFromParsed(raw: ParsedBill, ctx: { chatId: number; creator: Participant; defaultCurrency: string }): Bill {
     const parsed = normalizeParsed(raw);
     const bill: Bill = {
       id: nanoid(8),
@@ -23,7 +25,7 @@ export class BillService {
       createdAt: Date.now(),
       status: 'draft',
       mode: 'equal',
-      currency: ctx.currency,
+      currency: currencySymbol(parsed.currency, ctx.defaultCurrency),
       items: parsed.items.map((it, i) => ({
         idx: i + 1,
         title: it.title,
@@ -39,6 +41,7 @@ export class BillService {
     if (parsed.serviceFeePct != null) bill.serviceFeePct = parsed.serviceFeePct;
     if (parsed.serviceFeeAbs != null) bill.serviceFeeAbs = parsed.serviceFeeAbs;
     if (parsed.discountAbs != null) bill.discountAbs = parsed.discountAbs;
+    if (parsed.taxAbs != null) bill.taxAbs = parsed.taxAbs;
     this.repo.save(bill);
     return bill;
   }

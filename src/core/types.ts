@@ -61,6 +61,8 @@ export interface Bill {
   /** Service fee as an absolute amount (when receipt prints a sum, not %) */
   serviceFeeAbs?: Money;
   discountAbs?: Money;
+  /** Tax added on top of the items (INC, IVA, VAT) — split proportionally like the service fee */
+  taxAbs?: Money;
   tipPct?: number;
   /** Total as printed on the receipt — used for reconciliation */
   total: Money;
@@ -94,6 +96,7 @@ export interface SplitResult {
   subtotal: Money;
   serviceFee: Money;
   tip: Money;
+  tax: Money;
   discount: Money;
   /** Sum of all settlements — equals the receipt total when `gap` was absorbed */
   total: Money;

@@ -10,6 +10,7 @@ const parsed = (over: Partial<ParsedBill>): ParsedBill => ({
   serviceFeePct: null,
   serviceFeeAbs: null,
   discountAbs: null,
+  taxAbs: null,
   total: 38190,
   currency: 'KZT',
   notes: null,
@@ -45,5 +46,24 @@ describe('normalizeParsed', () => {
   it('leaves an unexplained total alone (nothing to choose from)', () => {
     const p = parsed({ total: 40000 });
     expect(normalizeParsed(p)).toEqual(p);
+  });
+});
+
+describe('normalizeParsed — taxes', () => {
+  it('keeps a tax added on top when it explains the total (Colombian receipt: INC + Propina)', () => {
+    // Neto 452 100 + INC 36 168 + Propina 45 210 = 533 478
+    const p = parsed({
+      items: [{ title: 'Всё', qty: 1, unitPrice: 452100, amount: 452100 }],
+      taxAbs: 36168,
+      serviceFeeAbs: 45210,
+      total: 533478,
+      currency: 'COP',
+    });
+    expect(normalizeParsed(p)).toEqual(p);
+  });
+
+  it('drops a tax the prices already include', () => {
+    const p = parsed({ taxAbs: 4092, total: 38190 });
+    expect(normalizeParsed(p).taxAbs).toBeNull();
   });
 });

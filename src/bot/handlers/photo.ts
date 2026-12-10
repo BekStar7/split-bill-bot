@@ -72,7 +72,7 @@ async function processReceiptPhoto(ctx: BotContext, photo: PhotoSize, replyToMes
     const bill = bills.createFromParsed(parsed, {
       chatId,
       creator: participantFrom(ctx),
-      currency: config.CURRENCY,
+      defaultCurrency: config.CURRENCY,
     });
 
     const msg = await ctx.api.editMessageText(chatId, status.message_id, renderBill(bill), {

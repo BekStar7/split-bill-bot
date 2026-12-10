@@ -40,6 +40,7 @@ export function renderBill(bill: Bill): string {
         ? `Сервис: ${bill.serviceFeePct}%`
         : null;
   const disc = bill.discountAbs ? `Скидка: −${formatMoney(bill.discountAbs, cur)}` : null;
+  const tax = bill.taxAbs ? `Налог: ${formatMoney(bill.taxAbs, cur)}` : null;
 
   const mode = bill.status === 'draft' ? 'не выбран' : bill.mode === 'equal' ? 'поровну' : 'каждый своё';
 
@@ -48,7 +49,7 @@ export function renderBill(bill: Bill): string {
     '',
     ...lines,
     '',
-    [fee, disc].filter(Boolean).join(' · '),
+    [tax, fee, disc].filter(Boolean).join(' · '),
     `Режим: <b>${mode}</b>`,
     ownerLine(bill),
     `Участники (${bill.participants.length}): ${bill.participants.map((p) => `${personEmoji(p.userId)} ${esc(p.displayName)}`).join(', ')}`,
@@ -138,7 +139,7 @@ export function renderMyDetails(bill: Bill, result: SplitResult, userId: string)
   const extras: string[] = [];
   if (s.adjustments) {
     const what =
-      s.adjustments > 0 ? 'Сервис / надбавки, твоя доля' : 'Скидка, твоя доля';
+      s.adjustments > 0 ? 'Сервис / налог / надбавки, твоя доля' : 'Скидка, твоя доля';
     extras.push(`${what}: ${formatMoney(s.adjustments, cur)}`);
   }
 

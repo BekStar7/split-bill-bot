@@ -206,3 +206,23 @@ describe('multi-unit items', () => {
     expect(byUser(splitBill(bill))).toEqual({ beke: 1500, aidar: 1500, daniyar: 0 });
   });
 });
+
+describe('tax', () => {
+  it('splits a tax added on top proportionally, with no unexplained gap', () => {
+    const bill = baseBill({
+      items: [item(1, 'Lomo', 300000, { claimedBy: ['beke'] }), item(2, 'Ceviche', 100000, { claimedBy: ['aidar'] })],
+      participants: [
+        { userId: 'beke', displayName: 'Беке' },
+        { userId: 'aidar', displayName: 'Айдар' },
+      ],
+      taxAbs: 32000, // 8% INC
+      serviceFeeAbs: 40000, // 10% propina
+      total: 472000,
+    });
+    const r = splitBill(bill);
+    expect(r.tax).toBe(32000);
+    expect(r.gap).toBe(0);
+    expect(byUser(r)).toEqual({ beke: 354000, aidar: 118000 });
+    expect(reconcile(bill, r)).toBe(0);
+  });
+});
