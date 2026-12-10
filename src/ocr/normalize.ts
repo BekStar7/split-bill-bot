@@ -1,4 +1,5 @@
-import type { ParsedBill } from './schema.js';
+import { allocate } from '../core/money.js';
+import type { ParsedBill, ParsedItem } from './schema.js';
 
 /**
  * OCR sometimes files the same receipt line under two heads — e.g. a 10% "надбавка"
@@ -49,4 +50,24 @@ export function normalizeParsed(parsed: ParsedBill): ParsedBill {
     discountAbs: best.discount,
     taxAbs: best.tax,
   };
+}
+
+/** An inline keyboard holds ≤100 buttons: two per item line plus four controls. */
+export const MAX_ITEM_LINES = 48;
+
+/**
+ * "Gold ×2" becomes "Gold 1", "Gold 2" — one claimable line per unit, so each can go to
+ * different people. If that would overflow the keyboard the receipt is left as printed
+ * (the grouped line is still claimable by anyone and split between its claimers).
+ */
+export function expandUnits(items: ParsedItem[]): ParsedItem[] {
+  const isMulti = (it: ParsedItem) => Number.isInteger(it.qty) && it.qty > 1;
+  const lines = items.reduce((n, it) => n + (isMulti(it) ? it.qty : 1), 0);
+  if (lines > MAX_ITEM_LINES) return items;
+
+  return items.flatMap((it) => {
+    if (!isMulti(it)) return [it];
+    const amounts = allocate(it.amount, Array.from({ length: it.qty }, () => 1));
+    return amounts.map((amount, i) => ({ title: `${it.title} ${i + 1}`, qty: 1, unitPrice: amount, amount }));
+  });
 }

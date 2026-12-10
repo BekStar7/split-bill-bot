@@ -1,4 +1,4 @@
-import { claimCounts, unclaimedUnits, unitCount } from '../core/claims.js';
+import { claimersOf } from '../core/claims.js';
 import { formatMoney } from '../core/money.js';
 import { reconcile } from '../core/split.js';
 import type { Bill, SplitResult } from '../core/types.js';
@@ -14,7 +14,15 @@ export function ownerName(bill: Bill): string | undefined {
   return bill.createdByName ?? bill.participants.find((p) => p.userId === bill.createdBy)?.displayName;
 }
 
+/** Telegram rejects edits over 4096 chars; with many claimers per line, names give way to emoji. */
+const MAX_MESSAGE_LEN = 4000;
+
 export function renderBill(bill: Bill): string {
+  const full = renderBillText(bill, false);
+  return full.length <= MAX_MESSAGE_LEN ? full : renderBillText(bill, true);
+}
+
+function renderBillText(bill: Bill, compact: boolean): string {
   const cur = bill.currency;
   const names = new Map(bill.participants.map((p) => [p.userId, p.displayName]));
 
@@ -22,13 +30,10 @@ export function renderBill(bill: Bill): string {
     const qty = it.qty !== 1 ? ` ×${it.qty}` : '';
     let who = '';
     if (bill.mode === 'itemized' && bill.status === 'assigning') {
-      const multi = unitCount(it) > 1;
-      const takers = [...claimCounts(it)].map(
-        ([u, n]) => `${personEmoji(u)} ${esc(names.get(u) ?? u)}${multi && n > 1 ? ` ×${n}` : ''}`,
+      const takers = claimersOf(it).map((u) =>
+        compact ? personEmoji(u) : `${personEmoji(u)} ${esc(names.get(u) ?? u)}`,
       );
-      const free = unclaimedUnits(it);
-      if (free > 0) takers.push(multi && takers.length ? `🌐 ${free} на всех` : '🌐 на всех');
-      who = ' — ' + takers.join(', ');
+      who = ' — ' + (takers.length ? takers.join(compact ? '' : ', ') : '🌐 на всех');
     }
     return `${it.idx}. ${esc(it.title)}${qty} — <b>${formatMoney(it.amount)}</b>${who}`;
   });
@@ -54,7 +59,7 @@ export function renderBill(bill: Bill): string {
     ownerLine(bill),
     `Участники (${bill.participants.length}): ${bill.participants.map((p) => `${personEmoji(p.userId)} ${esc(p.displayName)}`).join(', ')}`,
     bill.mode === 'itemized' && bill.status === 'assigning'
-      ? '\n👇 Жми справа от позиции, чтобы забрать её себе (можно нескольким — разделится между вами)\n🔁 Если позиций несколько (×2, ×3), каждый клик берёт ещё одну штуку; клик сверх свободного снимает тебя\n🌐 — никто не забрал, разделится на всех поровну'
+      ? '\n👇 Жми справа от позиции, чтобы забрать её себе (можно нескольким — разделится между вами), ещё раз — чтобы отказаться\n🌐 — никто не забрал, разделится на всех поровну'
       : '',
   ]
     .filter((l) => l !== null)
@@ -132,9 +137,8 @@ export function renderMyDetails(bill: Bill, result: SplitResult, userId: string)
   if (!s) return 'Тебя нет в этом счёте 🤷';
 
   const lines = s.lines.map((l) => {
-    const units = l.units && l.units > 1 ? ` ×${l.units}` : '';
     const div = l.splitBetween > 1 ? ` (÷${l.splitBetween})` : '';
-    return `• ${esc(l.title)}${units}${div} — ${formatMoney(l.amount, cur)}`;
+    return `• ${esc(l.title)}${div} — ${formatMoney(l.amount, cur)}`;
   });
 
   const extras: string[] = [];
@@ -144,9 +148,9 @@ export function renderMyDetails(bill: Bill, result: SplitResult, userId: string)
     extras.push(`${what}: ${formatMoney(s.adjustments, cur)}`);
   }
 
-  const unclaimed = result.unclaimed.length
-    ? `\nℹ️ Никто не отметил — разделено на всех: ${result.unclaimed
-        .map((u) => `${esc(u.title)}${u.ofUnits > 1 ? ` (${u.units} из ${u.ofUnits})` : ''}`)
+  const unclaimed = result.unclaimedItemIdx.length
+    ? `\nℹ️ Никто не отметил — разделено на всех: ${result.unclaimedItemIdx
+        .map((idx) => esc(bill.items.find((i) => i.idx === idx)?.title ?? String(idx)))
         .join(', ')}.`
     : '';
 

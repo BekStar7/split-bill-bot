@@ -1,4 +1,4 @@
-import { claimCounts, unitCount } from './claims.js';
+import { claimersOf } from './claims.js';
 import { allocate, percentOf, sum } from './money.js';
 import type { Bill, Money, Settlement, SettlementLine, SplitResult, UserId } from './types.js';
 
@@ -8,8 +8,7 @@ import type { Bill, Money, Settlement, SettlementLine, SplitResult, UserId } fro
  * 1. Each participant gets a base share from items.
  *    - equal:    subtotal / n
  *    - itemized: shared items → everyone; claimed items → claimers;
- *                multi-unit items → each claimer pays for the units they took;
- *                unclaimed items/units → everyone (and reported).
+ *                unclaimed items → everyone (and reported).
  * 2. Service fee, tip, tax and discount are distributed proportionally to base share.
  * 3. Every distribution uses largest-remainder rounding so the sum is exact.
  */
@@ -24,7 +23,7 @@ export function splitBill(bill: Bill): SplitResult {
 
   const base = new Map<UserId, Money>(ids.map((id) => [id, 0]));
   const lines = new Map<UserId, SettlementLine[]>(ids.map((id) => [id, []]));
-  const unclaimed: SplitResult['unclaimed'] = [];
+  const unclaimedItemIdx: number[] = [];
 
   const addShare = (userId: UserId, line: SettlementLine) => {
     base.set(userId, (base.get(userId) ?? 0) + line.amount);
@@ -32,16 +31,10 @@ export function splitBill(bill: Bill): SplitResult {
   };
 
   /** Split `amount` of `item` evenly between everyone. */
-  const shareWithAll = (item: Bill['items'][number], amount: Money, units?: number) => {
+  const shareWithAll = (item: Bill['items'][number], amount: Money) => {
     const shares = allocate(amount, ids.map(() => 1));
     ids.forEach((userId, i) => {
-      addShare(userId, {
-        itemIdx: item.idx,
-        title: item.title,
-        splitBetween: ids.length,
-        amount: shares[i] ?? 0,
-        ...(units !== undefined ? { units } : {}),
-      });
+      addShare(userId, { itemIdx: item.idx, title: item.title, splitBetween: ids.length, amount: shares[i] ?? 0 });
     });
   };
 
@@ -64,44 +57,18 @@ export function splitBill(bill: Bill): SplitResult {
       continue;
     }
 
-    const units = unitCount(item);
-    const counts = new Map([...claimCounts(item)].filter(([u]) => base.has(u)));
-    const claimedUnits = sum([...counts.values()]);
-
-    if (claimedUnits === 0) {
-      unclaimed.push({ itemIdx: item.idx, title: item.title, units, ofUnits: units });
-      shareWithAll(item, item.amount, units > 1 ? units : undefined);
+    const claimers = claimersOf(item).filter((u) => base.has(u));
+    if (claimers.length === 0) {
+      unclaimedItemIdx.push(item.idx);
+      shareWithAll(item, item.amount);
       continue;
     }
 
-    if (units === 1) {
-      // Single unit, possibly several people on it (a salad for two) — split evenly between them.
-      const claimers = [...counts.keys()];
-      const shares = allocate(item.amount, claimers.map(() => 1));
-      claimers.forEach((userId, i) => {
-        addShare(userId, { itemIdx: item.idx, title: item.title, splitBetween: claimers.length, amount: shares[i] ?? 0 });
-      });
-      continue;
-    }
-
-    // Multi-unit: everyone pays for the units they took; leftover units go to everyone.
-    const free = units - claimedUnits;
-    const claimers = [...counts.keys()];
-    const weights = [...counts.values(), ...(free > 0 ? [free] : [])];
-    const parts = allocate(item.amount, weights);
+    // Several people on one item (a hookah for five) — split evenly between them.
+    const shares = allocate(item.amount, claimers.map(() => 1));
     claimers.forEach((userId, i) => {
-      addShare(userId, {
-        itemIdx: item.idx,
-        title: item.title,
-        splitBetween: 1,
-        amount: parts[i] ?? 0,
-        units: counts.get(userId) ?? 0,
-      });
+      addShare(userId, { itemIdx: item.idx, title: item.title, splitBetween: claimers.length, amount: shares[i] ?? 0 });
     });
-    if (free > 0) {
-      unclaimed.push({ itemIdx: item.idx, title: item.title, units: free, ofUnits: units });
-      shareWithAll(item, parts[claimers.length] ?? 0, free);
-    }
   }
 
   const serviceFee =
@@ -145,8 +112,7 @@ export function splitBill(bill: Bill): SplitResult {
     total: sum(settlements.map((s) => s.amount)),
     gap,
     gapAbsorbed,
-    unclaimedItemIdx: unclaimed.map((u) => u.itemIdx),
-    unclaimed,
+    unclaimedItemIdx,
   };
 }
 

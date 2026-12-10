@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeParsed } from '../src/ocr/normalize.js';
+import { MAX_ITEM_LINES, expandUnits, normalizeParsed } from '../src/ocr/normalize.js';
 import type { ParsedBill } from '../src/ocr/schema.js';
 
 const parsed = (over: Partial<ParsedBill>): ParsedBill => ({
@@ -65,5 +65,29 @@ describe('normalizeParsed — taxes', () => {
   it('drops a tax the prices already include', () => {
     const p = parsed({ taxAbs: 4092, total: 38190 });
     expect(normalizeParsed(p).taxAbs).toBeNull();
+  });
+});
+
+describe('expandUnits', () => {
+  it('turns "Gold ×2" into "Gold 1" and "Gold 2", keeping the line total exact', () => {
+    const out = expandUnits([
+      { title: 'Gold', qty: 2, unitPrice: 1500, amount: 3000 },
+      { title: 'Вода', qty: 3, unitPrice: 333, amount: 1000 },
+      { title: 'Стейк', qty: 1, unitPrice: 9000, amount: 9000 },
+    ]);
+    expect(out.map((i) => i.title)).toEqual(['Gold 1', 'Gold 2', 'Вода 1', 'Вода 2', 'Вода 3', 'Стейк']);
+    expect(out.slice(0, 2).map((i) => i.amount)).toEqual([1500, 1500]);
+    expect(out.slice(2, 5).map((i) => i.amount)).toEqual([334, 333, 333]);
+    expect(out.every((i) => i.qty === 1)).toBe(true);
+  });
+
+  it('leaves fractional quantities alone', () => {
+    const items = [{ title: 'Мясо', qty: 0.35, unitPrice: 20000, amount: 7000 }];
+    expect(expandUnits(items)).toEqual(items);
+  });
+
+  it('keeps the receipt as printed when expanding would overflow the keyboard', () => {
+    const items = [{ title: 'Шот', qty: MAX_ITEM_LINES + 1, unitPrice: 100, amount: 100 * (MAX_ITEM_LINES + 1) }];
+    expect(expandUnits(items)).toEqual(items);
   });
 });

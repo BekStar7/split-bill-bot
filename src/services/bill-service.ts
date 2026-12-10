@@ -4,7 +4,7 @@ import { splitBill } from '../core/split.js';
 import type { Bill, Participant, SplitMode, SplitResult, UserId } from '../core/types.js';
 import type { BillRepo } from '../db/repo.js';
 import { currencySymbol } from '../core/currency.js';
-import { normalizeParsed } from '../ocr/normalize.js';
+import { expandUnits, normalizeParsed } from '../ocr/normalize.js';
 import type { ParsedBill } from '../ocr/schema.js';
 
 /**
@@ -26,7 +26,7 @@ export class BillService {
       status: 'draft',
       mode: 'equal',
       currency: currencySymbol(parsed.currency, ctx.defaultCurrency),
-      items: parsed.items.map((it, i) => ({
+      items: expandUnits(parsed.items).map((it, i) => ({
         idx: i + 1,
         title: it.title,
         qty: it.qty,

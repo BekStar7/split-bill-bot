@@ -65,7 +65,7 @@ export function registerCallbacks(bot: Composer<BotContext>): void {
         if (!managerOnly()) return;
         if (bill.status === 'draft') return answer(ctx, 'Сначала выбери режим');
         const { bill: done, result } = bills.calculate(billId!);
-        cancelPendingEdit(done.id);
+        billEdits.cancel(done.id);
         try {
           // The totals replace the bill: a new message (so the debtors it mentions get pinged —
           // an edit wouldn't notify them), replying to the same message the bill did, and the
@@ -107,13 +107,13 @@ export function registerCallbacks(bot: Composer<BotContext>): void {
         }
         const updated = bills.togglePaid(billId!, targetUserId);
         const isPaid = (updated.paid ?? []).includes(targetUserId);
-        await scheduleResultEdit(ctx, updated);
+        await resultEdits.request(updated.id, ctx);
         await answer(ctx, isPaid ? 'Отмечено как оплачено ✅' : 'Отметка снята');
         return;
       }
     }
 
-    await scheduleEdit(ctx, bill);
+    await billEdits.request(bill.id, ctx);
     await answer(ctx, toast);
   });
 }
@@ -138,47 +138,70 @@ async function safeEdit(ctx: BotContext, text: string, reply_markup: ReturnType<
   }
 }
 
-// Several people can toggle items on the same bill within milliseconds of each other.
-// Editing the same message on every single click blows through Telegram's flood limit
-// (~1 edit/sec per message), so we coalesce rapid updates into one trailing edit.
-// Every caller gets the same promise, which resolves once that edit has gone out.
-const EDIT_DEBOUNCE_MS = 600;
+const EDIT_DEBOUNCE_MS = 300;
 
-interface PendingEdit {
-  timer: NodeJS.Timeout;
-  bill: Bill;
-  done: Promise<void>;
-  resolve: () => void;
+interface Slot {
+  ctx: BotContext;
+  waiters: Array<() => void>;
+  timer?: NodeJS.Timeout | undefined;
+  flying: boolean;
 }
 
-const pendingEdits = new Map<string, PendingEdit>();
+/**
+ * Coalesces re-renders of one message. Several people tap within milliseconds of each other, and
+ * the throttler lets through only ~20 edits a minute per group chat — one edit per tap would pile
+ * up a queue of stale snapshots. Instead: at most one edit in flight per bill, taps that land
+ * meanwhile share the NEXT edit, and every edit renders the freshest saved state. Each caller's
+ * promise resolves once an edit containing its change has gone out.
+ */
+class EditQueue {
+  private readonly slots = new Map<string, Slot>();
 
-function scheduleEdit(ctx: BotContext, bill: Bill): Promise<void> {
-  const pending = pendingEdits.get(bill.id);
-  if (pending) {
-    pending.bill = bill;
-    return pending.done;
+  /** `render` must never reject — a failed edit is logged, and the callers still get their spinners cleared. */
+  constructor(private readonly render: (ctx: BotContext, billId: string) => Promise<void>) {}
+
+  request(billId: string, ctx: BotContext): Promise<void> {
+    return new Promise((resolve) => {
+      let slot = this.slots.get(billId);
+      if (!slot) {
+        slot = { ctx, waiters: [], flying: false };
+        this.slots.set(billId, slot);
+      }
+      slot.ctx = ctx;
+      slot.waiters.push(resolve);
+      if (!slot.flying && !slot.timer) {
+        const s = slot;
+        slot.timer = setTimeout(() => void this.flush(billId, s), EDIT_DEBOUNCE_MS);
+      }
+    });
   }
 
-  let resolve!: () => void;
-  const done = new Promise<void>((r) => (resolve = r));
-  const entry: PendingEdit = {
-    bill,
-    done,
-    resolve,
-    timer: setTimeout(() => {
-      pendingEdits.delete(bill.id);
-      void editBillMessage(ctx, entry.bill).then(resolve);
-    }, EDIT_DEBOUNCE_MS),
-  };
-  pendingEdits.set(bill.id, entry);
-  return done;
+  /** Drops a queued re-render (e.g. the bill just got calculated) and releases anyone waiting on it. */
+  cancel(billId: string): void {
+    const slot = this.slots.get(billId);
+    if (!slot || slot.flying) return;
+    clearTimeout(slot.timer);
+    this.slots.delete(billId);
+    for (const done of slot.waiters) done();
+  }
+
+  private async flush(billId: string, slot: Slot): Promise<void> {
+    slot.timer = undefined;
+    slot.flying = true;
+    while (slot.waiters.length) {
+      const batch = slot.waiters.splice(0);
+      await this.render(slot.ctx, billId);
+      for (const done of batch) done();
+    }
+    this.slots.delete(billId);
+  }
 }
 
-/** Never rejects — a failed edit is logged, and the callers still get their spinners cleared. */
-async function editBillMessage(ctx: BotContext, bill: Bill): Promise<void> {
-  if (!bill.messageId) return;
+const billEdits = new EditQueue(async (ctx, billId) => {
   try {
+    const bill = ctx.deps.bills.get(billId);
+    // A calculation may have landed while this edit waited — the bill message is gone or closed by then.
+    if (!bill.messageId || bill.status === 'done') return;
     await ctx.api.editMessageText(bill.chatId, bill.messageId, renderBill(bill), {
       parse_mode: 'HTML',
       reply_markup: billKeyboard(bill),
@@ -187,48 +210,14 @@ async function editBillMessage(ctx: BotContext, bill: Bill): Promise<void> {
     if (e instanceof GrammyError && e.description.includes('message is not modified')) return;
     ctx.deps.log.error({ err: e }, 'failed to edit bill message');
   }
-}
+});
 
-/** Drops a queued re-render (e.g. the bill just got calculated) and releases anyone waiting on it. */
-function cancelPendingEdit(billId: string): void {
-  const pending = pendingEdits.get(billId);
-  if (!pending) return;
-  clearTimeout(pending.timer);
-  pendingEdits.delete(billId);
-  pending.resolve();
-}
-
-// Same coalescing scheme as above, but for the "💰 Итого к оплате" message — several people
-// can tap "paid" on the same bill within milliseconds of each other.
-const pendingResultEdits = new Map<string, PendingEdit>();
-
-function scheduleResultEdit(ctx: BotContext, bill: Bill): Promise<void> {
-  const pending = pendingResultEdits.get(bill.id);
-  if (pending) {
-    pending.bill = bill;
-    return pending.done;
-  }
-
-  let resolve!: () => void;
-  const done = new Promise<void>((r) => (resolve = r));
-  const entry: PendingEdit = {
-    bill,
-    done,
-    resolve,
-    timer: setTimeout(() => {
-      pendingResultEdits.delete(bill.id);
-      void editResultMessage(ctx, entry.bill).then(resolve);
-    }, EDIT_DEBOUNCE_MS),
-  };
-  pendingResultEdits.set(bill.id, entry);
-  return done;
-}
-
-/** Never rejects — a failed edit is logged, and the callers still get their spinners cleared. */
-async function editResultMessage(ctx: BotContext, bill: Bill): Promise<void> {
-  if (!bill.resultMessageId) return;
-  const result = splitBill(bill);
+// Same scheme for the "💰 Итого к оплате" message — several people can tap "paid" at once.
+const resultEdits = new EditQueue(async (ctx, billId) => {
   try {
+    const bill = ctx.deps.bills.get(billId);
+    if (!bill.resultMessageId) return;
+    const result = splitBill(bill);
     await ctx.api.editMessageText(bill.chatId, bill.resultMessageId, renderResult(bill, result), {
       parse_mode: 'HTML',
       reply_markup: resultKeyboard(bill, result, ctx.me.username),
@@ -237,4 +226,4 @@ async function editResultMessage(ctx: BotContext, bill: Bill): Promise<void> {
     if (e instanceof GrammyError && e.description.includes('message is not modified')) return;
     ctx.deps.log.error({ err: e }, 'failed to edit result message');
   }
-}
+});

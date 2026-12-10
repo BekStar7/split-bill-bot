@@ -169,41 +169,41 @@ describe('receipt total gap', () => {
   });
 });
 
-describe('multi-unit items', () => {
-  const cola = (claimedBy: string[]) => item(1, 'Cola Zero', 1500, { qty: 3, unitPrice: 500, claimedBy });
+describe('several claimers on one item', () => {
+  const people = ['a', 'b', 'c', 'd', 'e'].map((userId) => ({ userId, displayName: userId.toUpperCase() }));
 
-  it('charges each person for the units they took', () => {
-    const bill = baseBill({ items: [cola(['beke', 'beke', 'aidar'])], total: 1500 });
-    const r = splitBill(bill);
-    expect(byUser(r)).toEqual({ beke: 1000, aidar: 500, daniyar: 0 });
-    expect(r.unclaimed).toEqual([]);
-    const beke = r.settlements.find((s) => s.userId === 'beke')!;
-    expect(beke.lines).toEqual([{ itemIdx: 1, title: 'Cola Zero', splitBetween: 1, amount: 1000, units: 2 }]);
-  });
-
-  it('splits untaken units between everyone and reports them', () => {
-    const bill = baseBill({ items: [cola(['beke', 'aidar'])], total: 1500 });
-    const r = splitBill(bill);
-    // 1 free unit (500) → ~167 each; largest-remainder keeps the sum exact.
-    expect(r.total).toBe(1500);
-    expect(byUser(r)).toEqual({ beke: 500 + 167, aidar: 500 + 167, daniyar: 166 });
-    expect(r.unclaimed).toEqual([{ itemIdx: 1, title: 'Cola Zero', units: 1, ofUnits: 3 }]);
-    expect(r.unclaimedItemIdx).toEqual([1]);
-  });
-
-  it('keeps the receipt total when unit price does not divide evenly', () => {
+  it('splits a hookah between five people', () => {
     const bill = baseBill({
-      items: [item(1, 'Вода', 1000, { qty: 3, unitPrice: 333, claimedBy: ['beke', 'beke', 'aidar'] })],
-      total: 1000,
+      participants: people,
+      items: [item(1, 'Кальян', 10000, { claimedBy: ['a', 'b', 'c', 'd', 'e'] })],
+      total: 10000,
     });
     const r = splitBill(bill);
-    expect(r.total).toBe(1000);
-    expect(byUser(r)).toEqual({ beke: 667, aidar: 333, daniyar: 0 });
+    expect(byUser(r)).toEqual({ a: 2000, b: 2000, c: 2000, d: 2000, e: 2000 });
+    expect(r.unclaimedItemIdx).toEqual([]);
   });
 
-  it('still splits a single-unit item evenly between several claimers', () => {
-    const bill = baseBill({ items: [item(1, 'Салат', 3000, { claimedBy: ['beke', 'aidar'] })], total: 3000 });
-    expect(byUser(splitBill(bill))).toEqual({ beke: 1500, aidar: 1500, daniyar: 0 });
+  it('charges only the two who drank the cola', () => {
+    const colas = Array.from({ length: 10 }, (_, i) =>
+      item(i + 1, `Cola Zero ${i + 1}`, 500, { claimedBy: ['a', 'b'] }),
+    );
+    const r = splitBill(baseBill({ participants: people, items: colas, total: 5000 }));
+    expect(byUser(r)).toEqual({ a: 2500, b: 2500, c: 0, d: 0, e: 0 });
+  });
+
+  it('splits the colas nobody took between everyone, on top of what I took', () => {
+    // 10 × 500: I took 6, the other 4 are unclaimed and go to all five people (400 each).
+    const colas = Array.from({ length: 10 }, (_, i) =>
+      item(i + 1, `Cola Zero ${i + 1}`, 500, { claimedBy: i < 6 ? ['a'] : [] }),
+    );
+    const r = splitBill(baseBill({ participants: people, items: colas, total: 5000 }));
+    expect(byUser(r)).toEqual({ a: 3000 + 400, b: 400, c: 400, d: 400, e: 400 });
+    expect(r.unclaimedItemIdx).toEqual([7, 8, 9, 10]);
+  });
+
+  it('counts a user once even if an old bill stored them twice', () => {
+    const bill = baseBill({ items: [item(1, 'Cola', 1500, { claimedBy: ['beke', 'beke', 'aidar'] })], total: 1500 });
+    expect(byUser(splitBill(bill))).toEqual({ beke: 750, aidar: 750, daniyar: 0 });
   });
 });
 
